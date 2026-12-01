@@ -103,6 +103,7 @@ These were chosen when the template was created. Change them in the template, no
 - **Serverless Framework v3** is end of life. `serverless package` prints `provider.runtime must be equal to one of the allowed values` for `nodejs24.x` (a validation warning only: both source repositories deploy this way), and its dependency tree brings deprecated packages (`aws-sdk` v2, old `glob`). Upgrading to v4 changes licensing and login rules, so it is a decision to take on its own.
 - **Express 4** is kept to match both repositories. `openapi/__tests__/helpers.ts` reads Express 4 router internals to list the routes; moving to Express 5 means rewriting that helper.
 - Prisma `provider = "prisma-client-js"` (the 7.x default generator) with `@prisma/client` imports, as in both repositories.
+- **Three `npm audit` findings in the Prisma CLI chain** (`effect` → `@prisma/config` → `prisma`) that only a downgrade of `prisma` fixes. They are not in the Lambda bundle, so `npm run audit:prod` reports them and the CI does not gate on it ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#14-common-pitfalls), pitfall 24). Anything else it reports is new. Re-check after each Prisma release: when one fixes the chain, remove the known finding.
 
 ## Evolve the template
 

@@ -84,6 +84,7 @@ Before reporting a change as done, run and report each step:
 5. `npm run test:integration` when the change touches a repository, the schema, a migration or the request pipeline (needs `docker compose up -d`); if the database is not available, say that the integration tests were not run.
 6. `git diff` / `git status`: only intended files changed; no stray files.
 7. No debug code (`console.log`, commented code); no known exception copied. Log through `logger`, never with `console`, and never log a header, a body, a key or a connection string.
+8. `npm run audit:prod`, at the end of every task: new advisories appear without any change here. Compare the output with the known findings ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#14-common-pitfalls), pitfall 24) and report the differences; do not block on them. When `package.json` or `package-lock.json` changed, say so in the report.
 
 Use only the scripts in `package.json`. `npm run test` starts watch mode; use `test:run`. Never run the `deploy:*`, `remove:*` or `logs:*` scripts. "It compiles" is not done.
 

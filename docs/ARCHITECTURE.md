@@ -84,7 +84,7 @@ src/modules/<m>/
 
 The order in `src/app.ts` is part of the contract:
 
-1. `requestIdMiddleware` gives the request an id (the API Gateway request id on Lambda, a valid `x-request-id` sent by the caller, or a new UUID) and returns it in the `x-request-id` response header.
+1. `requestIdMiddleware` gives the request an id (the API Gateway request id on Lambda, a valid `x-request-id` sent by the caller, or a new UUID) and returns it in the `x-request-id` response header, which the OpenAPI document describes (`requestIdHeader` in `docs/openapi/responses.ts`).
 2. `accessLogMiddleware` writes one `http_request` line when the response finishes: method, path (no query string), status and duration.
 3. `express.json()` parses the body. A malformed or oversized body raises an error that `errorHandler` turns into 400 or 413. Steps 1 and 2 come first so that these responses also have the id and a log line.
 4. `requestContainerMiddleware` creates the child DI container and starts the request context, which carries the request id through every `await` (it starts after the body parser because the parser continues from a stream event that would drop the context).

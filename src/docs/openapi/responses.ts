@@ -22,6 +22,16 @@ type SchemaReference = { $ref: string };
 
 const schemaRef = (name: string): SchemaReference => ({ $ref: `#/components/schemas/${name}` });
 
+// Set by requestIdMiddleware on every response, success or error (see shared/http/middlewares/request-id.middleware.ts).
+// It is documented on the shared error responses; the description of the document says that the success responses
+// carry it too, so that each operation does not repeat it.
+export const requestIdHeader = {
+  'x-request-id': {
+    description : 'Id of the request in the logs of this API. It is the API Gateway request id, the x-request-id sent by the caller (letters, digits, dot, underscore and hyphen, up to 100 characters) or a new UUID.',
+    schema      : { type: 'string' as const },
+  },
+};
+
 function registerJsonResponse(
   name: ResponseName,
   description: string,
@@ -29,7 +39,8 @@ function registerJsonResponse(
 ) {
   openApiRegistry.registerComponent('responses', name, {
     description,
-    content: {
+    headers : requestIdHeader,
+    content : {
       'application/json': { schema },
     },
   });

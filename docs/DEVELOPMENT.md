@@ -87,6 +87,7 @@ All API endpoints are under `/v1/api/...` and need the header `x-api-key: <API_K
 | Integration tests | `npm run test:integration` | Repositories and the whole API on PostgreSQL. Needs `docker compose up -d` and `TEST_DATABASE_URL`. What the `integration` job runs. |
 | Tests, filtered | `npm run test:run -- <path-or-pattern>` | Example: `npm run test:run -- src/modules/example`. `-t "<name>"` filters by test name. |
 | Tests, watch | `npm run test` / `npm run test:watch` | `npm run test` starts watch mode in an interactive terminal: do not use it in scripts. |
+| Audit the production dependencies | `npm run audit:prod` | `npm audit --omit=dev`. It reports; it does not gate the CI. See [§14](#14-common-pitfalls), pitfall 24. |
 | Generate Prisma client | `npm run prisma:generate` | After install and after every `schema.prisma` change. |
 | Create/apply dev migration | `npm run prisma:migrate:dev -- --name <name>` | See [§6](#6-changing-the-database). Writes to your database. |
 | Apply migrations (deploy mode) | `npm run prisma:migrate:prod` | `prisma migrate deploy`; the pipeline runs it. |
@@ -204,7 +205,7 @@ Examples: to rename a column, add the new one, copy, switch the code, drop the o
 
 - Set `DOCS_ENABLED=true` and run `npm run dev`: Swagger UI is at `http://localhost:<PORT>/docs` and the JSON at `/docs/openapi.json`. Neither is available in the Lambda.
 - Everything is written by hand in `<m>.openapi.ts`; the specs in `src/docs/openapi/__tests__/` keep it honest:
-  - `openapi-document.spec.ts`: documented operations = Express routes; success status per method; global error responses; `400`/`404`/`409` rules; tags, `$ref`s and unused components; response schemas = Prisma models.
+  - `openapi-document.spec.ts`: documented operations = Express routes; success status per method; global error responses and their `x-request-id` header; `400`/`404`/`409` rules; tags, `$ref`s and unused components; response schemas = Prisma models.
   - `openapi-contract.spec.ts`: every documented example runs through the real pipeline.
   - `openapi-errors.spec.ts`: error bodies match their schemas.
 - Run them after any contract change: `npm run test:run -- src/docs`.
@@ -322,6 +323,9 @@ A migration or a deploy that reaches `prd` by an accidental merge is hard to und
 21. **Too many database connections on Lambda.** Each container opens up to `DB_POOL_MAX` connections: see [SERVERLESS.md](SERVERLESS.md#database-connections).
 22. **A 429 that the application never produced.** API Gateway throttles the whole API (`serverless.yml`) before the Lambda runs, so there is no log line of the application for it, only the gateway metrics.
 23. **A lockfile that works on your machine but fails `npm ci` on the CI.** The CI runs on Linux. A lockfile generated on Windows or macOS, especially with `npm install --package-lock-only`, can leave out optional dependencies of other platforms, and `npm ci` then stops with `Missing: <package> from lock file`. After you change a dependency, regenerate the lockfile on Linux with the Node of the CI and check `npm ci` there before the push: `docker run --rm -v "${PWD}:/app" -w /app node:24-slim sh -c "npm install --package-lock-only && npm ci"` (PowerShell; use `$(pwd)` in a POSIX shell). The Dependabot pull requests do not have this problem: they run on Linux.
+24. **Findings of `npm run audit:prod`.** The script runs `npm audit --omit=dev`, and new advisories appear without any change here, so run it at the end of a task and compare the result with this list. It does not gate the CI: three findings cannot be fixed yet, and a gate would fail every run.
+   - **Known:** three findings in the Prisma CLI chain (`effect` → `@prisma/config` → `prisma`). `npm audit` counts them because `@prisma/client` lists `prisma` as a peer, but the Lambda bundle imports none of them, and the only fix it offers downgrades `prisma` to 6.12. Treat them as known until Prisma releases a fix, and do not run `npm audit fix --force`.
+   - **Anything else** is new: report it, and fix what has a fix by changing the lockfile only, on Linux like pitfall 23: `npm audit fix --omit=dev --package-lock-only` in the same kind of container. Without `--omit=dev` it also changes the development tools.
 
 ---
 

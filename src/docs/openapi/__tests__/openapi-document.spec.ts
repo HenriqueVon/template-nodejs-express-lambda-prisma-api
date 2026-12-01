@@ -119,6 +119,17 @@ describe('OpenAPI document', () => {
       });
     });
 
+    it('should document the x-request-id header on every shared error response, and say in the description that every response carries it', () => {
+      const responses = Object.entries<any>(document.components.responses);
+
+      expect(responses.length).toBeGreaterThan(0);
+      for (const [name, response] of responses) {
+        expect(response.headers?.['x-request-id'], name).toMatchObject({ schema: { type: 'string' } });
+      }
+
+      expect(document.info.description).toContain('Every response, success or error, carries an `x-request-id` header');
+    });
+
     it('should reference shared response components for every error response', () => {
       forEachOperation(document, (name, operation) => {
         for (const [status, response] of Object.entries<any>(operation.responses)) {
