@@ -120,9 +120,11 @@ describe('OpenAPI document', () => {
     });
 
     it('should document the x-request-id header on every shared error response, and say in the description that every response carries it', () => {
-      const responses = Object.entries<any>(document.components.responses);
+      // A document without operations (a project without the example module) references no shared response, so
+      // none is emitted: there is nothing to check but the description
+      const responses = Object.entries<any>(document.components?.responses ?? {});
 
-      expect(responses.length).toBeGreaterThan(0);
+      if (Object.keys(document.paths).length > 0) expect(responses.length).toBeGreaterThan(0);
       for (const [name, response] of responses) {
         expect(response.headers?.['x-request-id'], name).toMatchObject({ schema: { type: 'string' } });
       }
