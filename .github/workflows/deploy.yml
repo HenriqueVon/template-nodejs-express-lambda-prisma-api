@@ -50,7 +50,10 @@ jobs:
         run: npm run test:run
 
   # The repositories and the whole API against a real PostgreSQL: constraints, ordering, pagination and the
-  # migrations themselves. A failure here stops the migrations and the deploy.
+  # migrations themselves. Its global setup applies every committed migration to the empty database and checks
+  # that the result is exactly schema.prisma, so a schema change without its migration also fails here, before
+  # any migration reaches dev or production. A failure here stops the migrations and the deploy. The credentials
+  # are for this throwaway database only.
   integration:
     runs-on: ubuntu-latest
 
