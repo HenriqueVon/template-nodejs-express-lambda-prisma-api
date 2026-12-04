@@ -397,7 +397,7 @@ Add a row when you find code that breaks a rule above, and mirror it in [ARCHITE
 - [ ] Tests added/updated (use case specs, route spec, OpenAPI contract table for new modules).
 - [ ] `npm run lint` (0 errors, no new warnings), `npm run check:ts`, `npm run test:run` and `npm run test:integration` pass.
 - [ ] `npm run audit:prod` run, and the differences from the known findings reported (it does not block: [DEVELOPMENT.md §14](DEVELOPMENT.md#14-common-pitfalls), pitfall 24).
-- [ ] Migration committed and `prisma generate` run when `schema.prisma` changed.
+- [ ] Migration committed and `prisma generate` run when `schema.prisma` changed; [DATA-MODEL.md](DATA-MODEL.md) describes the change.
 - [ ] Env vars wired in `env.ts`, `.env.example`, `serverless.yml` and CI when added.
 - [ ] Central registrations done: `shared/container`, `routes.ts`, `docs/openapi/modules.ts`, `tags.ts`.
 - [ ] Diff reviewed; no debug code; nothing from [Section 17](#17-code-that-should-not-be-copied) copied.

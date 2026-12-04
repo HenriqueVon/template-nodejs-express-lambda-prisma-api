@@ -116,7 +116,7 @@ routes ──► controller ──► use case ──► repository interface �
 
 - One Prisma client (`src/services/database/prisma/prisma.client.ts`) built with `@prisma/adapter-pg`, `DATABASE_URL` and a pool of at most `DB_POOL_MAX` connections (default 2); in non-production it is cached on `global` so that watch mode reuses it. The pool belongs to the process, so on Lambda the connections the database sees are the containers times `DB_POOL_MAX`: see [SERVERLESS.md](SERVERLESS.md#database-connections).
 - The schema is `src/services/database/prisma/schema.prisma`; migrations are in `migrations/` next to it. `prisma.config.ts` points the CLI at both.
-- Every model has `id` (cuid), `createdAt` and `updatedAt`. Tables are plural snake_case through `@@map`.
+- Every model has `id` (cuid), `createdAt` and `updatedAt`. Tables are plural snake_case through `@@map`. Every table and column is described in [DATA-MODEL.md](DATA-MODEL.md).
 - Repositories wrap writes in `prismaCall`, which translates `P2002` (unique) and `P2003` (foreign key) to `ConflictError` (409) and `P2025` (record not found) to `NotFoundError` (404). Use cases therefore do not check that a record exists before an update or delete.
 - Lists are paginated with `limit` (default 20, at most 100) and `offset`, return `{ items, total }`, and have a total order (requested field, then `id`) so pages are stable.
 - The database user of the Lambda is a runtime concern; migrations run from the pipeline with `DIRECT_DATABASE_URL` (see [DEVELOPMENT.md §11](DEVELOPMENT.md#11-deployment)).

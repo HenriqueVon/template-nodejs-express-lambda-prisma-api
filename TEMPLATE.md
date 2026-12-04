@@ -42,7 +42,7 @@ Two ways to get a copy: on GitHub, **Use this template** on the template reposit
 | Database | Prisma 7 with the `pg` adapter, one migration for the example module, and `docker-compose.yml` with a local PostgreSQL (and the shadow database) that matches `.env.example` |
 | CI/CD | `validate` + `integration` (PostgreSQL service container) → `migrate` → `deploy` per environment (GitHub Actions + AWS OIDC role), a global API Gateway throttle, and Dependabot (weekly, grouped; major upgrades of Express and Serverless are ignored on purpose) |
 | OpenAPI export | `npm run docs:openapi` writes the document as JSON |
-| Docs and AI | `CLAUDE.md` and `docs/` with architecture, conventions, development guide, a domain skeleton, six decision records (`docs/adr/`), the trade-offs of running on Lambda (`docs/SERVERLESS.md`) and the limits of the API key (`docs/SECURITY.md`) |
+| Docs and AI | `CLAUDE.md` and `docs/` with architecture, conventions, development guide, a domain skeleton, a data model reference with a spec that keeps it complete (`docs/DATA-MODEL.md`), six decision records (`docs/adr/`), the trade-offs of running on Lambda (`docs/SERVERLESS.md`) and the limits of the API key (`docs/SECURITY.md`) |
 | Example | `src/modules/example`: a complete CRUD with tests and OpenAPI, to copy when adding a module |
 
 ## Only in the template repository

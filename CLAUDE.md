@@ -8,6 +8,7 @@ How to operate in this repository. The detailed rules live in `docs/`; this file
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): how to work here, with commands, step-by-step guides and pitfalls.
 - [docs/CONVENTIONS.md](docs/CONVENTIONS.md): the rules new code must follow (MUST / SHOULD / AVOID).
 - [docs/DOMAIN.md](docs/DOMAIN.md): business concepts and rules of this service.
+- [docs/DATA-MODEL.md](docs/DATA-MODEL.md): every table, column, constraint and enum, as they are today.
 - [docs/SECURITY.md](docs/SECURITY.md), [docs/SERVERLESS.md](docs/SERVERLESS.md) and [docs/adr/](docs/adr/README.md): security limits, Lambda trade-offs and the decisions behind the foundations. Read them before changing authentication, the database connection, the logging or the deployment.
 
 Read the sections relevant to the task before editing.
@@ -95,7 +96,10 @@ Update documentation only when the change actually alters:
 - architecture → `docs/ARCHITECTURE.md`;
 - development workflow → `docs/DEVELOPMENT.md`;
 - a convention → `docs/CONVENTIONS.md`;
-- a business rule or domain concept → `docs/DOMAIN.md`.
+- a business rule or domain concept → `docs/DOMAIN.md`;
+- a model, column, enum, CHECK, index or foreign key → `docs/DATA-MODEL.md`.
+
+`src/__tests__/docs-coverage.spec.ts` fails when a model, column or enum value is missing from `docs/DATA-MODEL.md`; what the document says is still reviewed by hand.
 
 Internal changes that do not alter documented behavior or rules do not require doc updates.
 

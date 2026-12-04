@@ -159,7 +159,7 @@ The OpenAPI specs assume the five CRUD operations per module (a `POST` answers 2
 
 ## 6. Changing the Database
 
-1. Edit `src/services/database/prisma/schema.prisma` (rules: [CONVENTIONS.md §16](CONVENTIONS.md#16-database-prisma-and-environment-variables)).
+1. Edit `src/services/database/prisma/schema.prisma` (rules: [CONVENTIONS.md §16](CONVENTIONS.md#16-database-prisma-and-environment-variables)). Describe every new model, column, enum value, CHECK, index and foreign key in [DATA-MODEL.md](DATA-MODEL.md); `docs-coverage.spec.ts` fails when a model, column or enum value is missing.
 2. Create the migration. This writes to the database in `DATABASE_URL` and its shadow database, so confirm the target first:
    ```bash
    npm run prisma:migrate:dev -- --name add_column_status_to_table_examples
@@ -326,6 +326,7 @@ A migration or a deploy that reaches `prd` by an accidental merge is hard to und
 24. **Findings of `npm run audit:prod`.** The script runs `npm audit --omit=dev`, and new advisories appear without any change here, so run it at the end of a task and compare the result with this list. It does not gate the CI: three findings cannot be fixed yet, and a gate would fail every run.
    - **Known:** three findings in the Prisma CLI chain (`effect` → `@prisma/config` → `prisma`). `npm audit` counts them because `@prisma/client` lists `prisma` as a peer, but the Lambda bundle imports none of them, and the only fix it offers downgrades `prisma` to 6.12. Treat them as known until Prisma releases a fix, and do not run `npm audit fix --force`.
    - **Anything else** is new: report it, and fix what has a fix by changing the lockfile only, on Linux like pitfall 23: `npm audit fix --omit=dev --package-lock-only` in the same kind of container. Without `--omit=dev` it also changes the development tools.
+25. **The runtime DMMF of Prisma 7 lists no enums.** `Prisma.dmmf.datamodel.enums` is empty (and it does not describe unique constraints either), so a spec that loops over it checks nothing and passes. Read the enums from `$Enums` of `@prisma/client` (`Object.keys($Enums.Status)`), as `docs-coverage.spec.ts` does.
 
 ---
 

@@ -271,6 +271,7 @@ A push to `develop` deploys the `dev` stage; a push to `main` deploys `prod` (Gi
 | [docs/SECURITY.md](docs/SECURITY.md) | What is protected, the limits of the API key and what to add. |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records. |
 | [docs/DOMAIN.md](docs/DOMAIN.md) | Business concepts and rules. |
+| [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Every table, column, constraint and enum of the database. |
 
 ## License
 
