@@ -79,6 +79,7 @@ All API endpoints are under `/v1/api/...` and need the header `x-api-key: <API_K
 | Install | `npm install` (CI: `npm ci`) | |
 | Start / stop the local database | `docker compose up -d` / `docker compose down` | See [§1](#1-getting-started). |
 | Run locally | `npm run dev` | Express with watch and type check. |
+| Run the API in Docker | `docker compose --profile app up --build -d` | Optional, without a local Node.js: the database plus the `api` service of `Dockerfile.local`, which applies the migrations and serves `http://localhost:3000` with the `API_KEY` of `.env` (`API_PORT` changes the host port). Stop it with `docker compose --profile app down`. |
 | Export the OpenAPI document | `npm run docs:openapi -- <file>` | Writes the document as JSON (default `openapi.json`, git-ignored), for API clients or Postman. |
 | Run as Lambda | `npm run offline` | |
 | Lint / fix | `npm run lint` / `npm run lint:fix` | CI runs `lint`. |
@@ -92,9 +93,10 @@ All API endpoints are under `/v1/api/...` and need the header `x-api-key: <API_K
 | Create/apply dev migration | `npm run prisma:migrate:dev -- --name <name>` | See [§6](#6-changing-the-database). Writes to your database. |
 | Apply migrations (deploy mode) | `npm run prisma:migrate:prod` | `prisma migrate deploy`; the pipeline runs it. |
 | Prisma Studio | `npm run prisma:studio` | |
+| Development data | `npm run seed` | Upserts the synthetic records of `src/scripts/seed-data.ts` in the database of `DATABASE_URL`; refuses `NODE_ENV=production` and can run again. Writes to your database. |
 | Deploy / logs / remove | `npm run deploy:<stage>` / `logs:<stage>` / `remove:<stage>` | Need AWS credentials. Normally the pipeline deploys; `remove` is destructive. |
 
-There is no `build` script (bundling happens inside `serverless deploy`), no coverage tool and no seed script.
+There is no `build` script (bundling happens inside `serverless deploy`) and no coverage tool.
 
 ---
 
@@ -189,6 +191,54 @@ Examples: to rename a column, add the new one, copy, switch the code, drop the o
 - **The database.** Migrations only go forward. Undo a change with a **new migration** that reverses it. Because each migration runs inside `BEGIN;` … `COMMIT;`, a failure leaves nothing applied, but Prisma records the migration as failed and refuses the next `migrate deploy`: fix the SQL, then follow the Prisma guidance for a failed migration (`prisma migrate resolve --rolled-back <name>`) before redeploying.
 - **Why the steps above matter.** An application rollback is safe only when the previous version still works on the current schema, which is exactly what *expand → migrate → contract* keeps true.
 
+### Writing to several tables in one transaction
+
+A use case never touches Prisma, so it opens a transaction through `ITransactionRunner` (`src/shared/database/transaction.ts`, registered in the container) and hands the `Transaction` to the repositories that take part. The `Transaction` type is opaque: only a repository turns it into a client, with `asClient(tx)`, which falls back to the shared client when no transaction is given.
+
+```ts
+// use case
+constructor(
+  @inject(TRANSACTION_RUNNER) private readonly transactions: ITransactionRunner,
+  @inject(ORDER_REPOSITORY) private readonly orders: IOrderRepository,
+  @inject(STOCK_REPOSITORY) private readonly stock: IStockRepository,
+) {}
+
+async execute(data: CreateOrderDTO) {
+  return this.transactions.run(async (tx) => {
+    await this.stock.reserve(data.productId, data.quantity, tx); // throws a ConflictError when there is not enough
+    return this.orders.create(data, tx);                         // both writes commit together, or neither does
+  });
+}
+
+// repository
+reserve(productId: string, quantity: number, tx?: Transaction) {
+  return asClient(tx).stock.updateMany({ /* ... */ });
+}
+```
+
+- The work commits when the callback returns and rolls back when it throws, so a business rule that fails inside it throws its `AppError` as usual.
+- A transaction holds one connection of the pool until it ends (`DB_POOL_MAX`, 2 by default on Lambda). Keep it short: never call another service, a model or anything slow from inside it. Do that before, or after with a second transaction that compensates.
+- In a unit test, mock the runner with `run: (work) => work({} as Transaction)` and assert that each repository received the same `tx`. The rollback itself is proven by `prisma-transaction-runner.integration.spec.ts`.
+
+### Updating a counter under concurrency
+
+A quota, a stock or a balance read and then written (`SELECT`, check in code, `UPDATE`) lets two requests read the same value and both pass the check. Make the check part of the write, so PostgreSQL decides it on the row it locks:
+
+```sql
+-- creates the row of the period on the first request; concurrent first requests hit the unique index and do nothing
+INSERT INTO usages (account_id, period_start, used) VALUES ($1, $2, 0)
+ON CONFLICT (account_id, period_start) DO NOTHING;
+
+-- accepted only if it still fits: no row returned means refused, and nothing changed
+UPDATE usages SET used = used + $3
+WHERE account_id = $1 AND period_start = $2 AND used + $3 <= $4
+RETURNING used;
+```
+
+Use `prisma.$queryRaw` for the `UPDATE … RETURNING` (or `updateMany` with the condition in `where` when you do not need the new value), inside the transaction when other writes must go with it. A `SELECT … FOR UPDATE` also works, but it holds the lock across a round trip to the application and is easier to get wrong.
+
+Prove it with an integration spec that really races: raise the pool of the integration tests (`process.env.DB_POOL_MAX = '10'` in `src/test/integration/setup.ts`), fire many reservations with `Promise.all` against the same row, use a deterministic sequence of amounts so a failure can be reproduced, and assert invariants that hold for any interleaving: the total never passes the limit, it equals the sum of the accepted reservations, and no reservation was refused while it would still fit.
+
 ---
 
 ## 7. Adding an Environment Variable
@@ -282,18 +332,26 @@ A migration or a deploy that reaches `prd` by an accidental merge is hard to und
 - **The trust policy of the deploy role** accepts only this repository and environment in the `sub` claim (`repo:<owner>/<repository>:environment:prd`), never a wildcard on the owner.
 - **Logs of a public repository are public.** Secrets are masked, but not values derived from them: the workflow masks the database host before `prisma migrate deploy` prints it, and reads `AWS_ROLE_ARN` as a secret. Delete the logs of old runs before you make a private repository public (Actions → run → Delete all logs).
 - **Branch `develop` as staging.** Everything reaches `dev` first; `main` receives only what was already running there.
-- **Branch `develop` as staging.** Everything reaches `dev` first; `main` receives only what was already running there.
 - Read the migration of the pull request before approving it: a `DROP`, a `RENAME` or a new `NOT NULL` in the same release that changes the code breaks the rolling version ([§6](#6-changing-the-database)).
 
 ---
 
 ## 12. Development Workflow
 
-1. Work on `develop` (or a branch created for the task) and keep each change focused.
+1. Create a branch from `develop` for the task (`git switch -c <type>/<name>`) and keep each change focused.
 2. Before asking for review: lint, type check and both test suites pass (`npm run test:run` and `npm run test:integration`), and the diff contains only intended files.
 3. Commit messages follow conventional commits: `<type>: <summary>`, a blank line and a body.
 4. Open a pull request using the template in `.github/pull_request_template.md`. CI runs `validate` on it.
 5. Migrations reach each environment through the pipeline when the change is merged into `develop` or `main`.
+
+### Git hooks
+
+`npm install` and `npm ci` run the `prepare` script, which points Git at the versioned hooks in `.githooks/` (`git config core.hooksPath .githooks`):
+
+- `pre-commit` refuses a commit on `main` or `develop`;
+- `pre-push` refuses a push that updates or deletes `main` or `develop` on the remote.
+
+They are the local half of the protection; the ruleset or branch protection of [§11](#11-deployment) is the half that a clone without the hooks cannot skip. In an emergency, `--no-verify` bypasses them. Outside a Git checkout (a Docker build, a tarball) the script does nothing. The hooks run under `sh`, so `.gitattributes` keeps them with LF endings, and they must stay executable in Git (`git update-index --chmod=+x .githooks/*` after adding a new one on Windows).
 
 ---
 
@@ -332,6 +390,9 @@ A migration or a deploy that reaches `prd` by an accidental merge is hard to und
    - **Known:** three findings in the Prisma CLI chain (`effect` → `@prisma/config` → `prisma`). `npm audit` counts them because `@prisma/client` lists `prisma` as a peer, but the Lambda bundle imports none of them, and the only fix it offers downgrades `prisma` to 6.12. Treat them as known until Prisma releases a fix, and do not run `npm audit fix --force`.
    - **Anything else** is new: report it, and fix what has a fix by changing the lockfile only, on Linux like pitfall 23: `npm audit fix --omit=dev --package-lock-only` in the same kind of container. Without `--omit=dev` it also changes the development tools.
 25. **The runtime DMMF of Prisma 7 lists no enums.** `Prisma.dmmf.datamodel.enums` is empty (and it does not describe unique constraints either), so a spec that loops over it checks nothing and passes. Read the enums from `$Enums` of `@prisma/client` (`Object.keys($Enums.Status)`), as `docs-coverage.spec.ts` does.
+26. **`openapi-document.spec.ts` assumes CRUD.** It expects 201 on every `POST`, only the API key as security, no 403, 404 only on paths with `{id}`, and a response schema for every Prisma model. An operation outside that pattern (a login, an action such as `POST /orders/{id}/cancel`, a model that is never returned as stored) goes in the commented lists at the top of the spec (`SUCCESS_STATUS_BY_OPERATION`, `SECURITY_BY_OPERATION`, `NOT_FOUND_WITHOUT_ID`, `FORBIDDEN_BY_OPERATION`, `INTERNAL_MODELS`), with the reason, never in an `if` in the middle of a test.
+27. **A package with a native binary breaks the bundle, not the tests.** A package that loads a `.node` file (a password hasher such as `@node-rs/argon2`, an image library) passes lint, types and tests, but `serverless package` fails with "No loader is configured for ".node" files". List it in `custom.esbuild.external` in `serverless.yml`, so it travels in the zip's `node_modules`. The zip carries the binary of the platform that ran `npm ci`: Linux x64 on the GitHub runners, matching the x86_64 function, so never deploy from Windows or macOS, and an `arm64` function needs the `arm64` binary. The "Package the Lambda" step of `validate` builds the zip on every pull request; add a check that the binary is in it (`unzip -l .serverless/api.zip | grep -q <binary>.linux-x64-gnu.node`).
+28. **A script that must run without `.env` has to set the variables before it imports `@config/env`.** `env.ts` validates the variables when it is loaded, and a static `import` is hoisted above every line of the file, so a `process.env.X ??= ...` written before it comes too late and the script stops with "Invalid environment variables". Set the values first and load what depends on `env` with `await import()` inside `main`. `npm run seed` reads the real `.env`, so it imports statically.
 
 ---
 

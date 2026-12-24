@@ -12,6 +12,8 @@ import {
   NotFoundError,
   ConflictError,
   PayloadTooLargeError,
+  TooManyRequestsError,
+  GatewayTimeoutError,
 } from '@shared/errors/app-error';
 import {
   appErrorResponseSchema,
@@ -28,6 +30,8 @@ const appErrors: Record<string, AppError> = {
   NotFoundError        : new NotFoundError(),
   ConflictError        : new ConflictError(),
   PayloadTooLargeError : new PayloadTooLargeError(),
+  TooManyRequestsError : new TooManyRequestsError(30),
+  GatewayTimeoutError  : new GatewayTimeoutError(),
 };
 
 const app = express();
@@ -71,6 +75,14 @@ describe('Documented error responses', () => {
 
     expect(res.status).toBe(appErrors[name].statusCode);
     expect(appErrorResponseSchema.safeParse(res.body).success).toBe(true);
+  });
+
+  it('should send Retry-After with a TooManyRequestsError, and only with it', async () => {
+    const limited = await request(app).get('/app-error/TooManyRequestsError');
+    const other = await request(app).get('/app-error/ConflictError');
+
+    expect(limited.headers['retry-after']).toBe('30');
+    expect(other.headers['retry-after']).toBeUndefined();
   });
 
   it('should return 400 with an AppErrorResponse for a malformed JSON body', async () => {

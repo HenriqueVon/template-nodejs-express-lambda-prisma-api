@@ -195,7 +195,7 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 **MUST**
 - One class per operation in `usecases/<operation>-<m>.usecase.ts`, exported from `usecases/index.ts`.
 - `@injectable()`, a single public method `execute(...)`.
-- Exactly one constructor dependency: the module repository, `@inject(<MODULE>_REPOSITORY) private readonly <module>Repository: I<Module>Repository`.
+- Constructor dependencies: the repository of its own module, `@inject(<MODULE>_REPOSITORY) private readonly <module>Repository: I<Module>Repository` (a module with more than one table may have one repository per table it owns). Add `@inject(TRANSACTION_RUNNER) private readonly transactions: ITransactionRunner` only when the operation must commit several writes together ([DEVELOPMENT.md §6](DEVELOPMENT.md#writing-to-several-tables-in-one-transaction)).
 - `getById`: throw `NotFoundError` when the repository returns `null`, and declare the return type without `| null`.
 - For each database unique constraint: pre-check in `create` and `update` and throw `ConflictError`; in `update`, ignore the record being updated (`existing.id !== id`).
 - Throw `AppError` subclasses for expected failures ([Section 12](#12-error-handling)).
@@ -219,7 +219,7 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 
 **MUST**
 - Interface in `repositories/i<m>.repository.ts`; implementation `@injectable() export class <Module>Repository implements I<Module>Repository` in `repositories/<m>.repository.ts`; token in `repositories/<m>.tokens.ts`.
-- Only repository implementations import `prisma` from `@services/database/prisma/prisma.client`.
+- Only repository implementations import `prisma` from `@services/database/prisma/prisma.client`, or reach the database through `asClient(tx)` from `@shared/database/transaction`.
 - Wrap every write (`create`, `update`, `delete`) in `prismaCall`. It translates `P2002` and `P2003` → `ConflictError` and `P2025` → `NotFoundError`.
 - Register the token in `src/shared/container/index.ts` ([Section 11](#11-dependency-injection)).
 - Give `findMany` a total order: without `orderBy`, order by `createdAt` (by `id` in a model without timestamps), and after any other field add `id` as a tie-breaker. Without a total order PostgreSQL returns the rows in any order, so `offset` pages can repeat or skip records.
@@ -230,6 +230,8 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 - Destructure the filterable fields explicitly from `filters: Partial<Entity>`.
 - Return Prisma model types; `null` from finders; `void` from `delete`.
 - Leave reads unwrapped (`prismaCall` only matters for writes).
+- A method that can take part in a transaction receives an optional last parameter `tx?: Transaction` and queries `asClient(tx)` instead of `prisma`.
+- Put a check that must hold under concurrency (a limit, a stock, a balance) in the write itself, as a conditional `UPDATE`, never in a read followed by a write ([DEVELOPMENT.md §6](DEVELOPMENT.md#updating-a-counter-under-concurrency)).
 
 **AVOID**
 - An `exists(id)` method. It adds code no use case needs, and it must not be used to produce 404s (`prismaCall` does).

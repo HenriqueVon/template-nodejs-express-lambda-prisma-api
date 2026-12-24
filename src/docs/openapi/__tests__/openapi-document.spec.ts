@@ -20,6 +20,30 @@ const SUCCESS_STATUS_BY_METHOD: Record<string, string> = {
   delete : '204',
 };
 
+// The checks below assume CRUD operations. An operation outside that pattern (a login, an action such as
+// `POST /orders/{id}/cancel`, a model that is never returned as stored) goes in one of these lists, with the
+// reason, never in an `if` in the middle of a test. Keys are written as `<METHOD> <path>`, the way the failing
+// test names the operation, e.g. 'POST /auth/login'.
+
+// Operations that answer another success status than the one of their method, e.g. { 'POST /auth/login': '200' }
+const SUCCESS_STATUS_BY_OPERATION: Record<string, string> = {};
+
+// Operations with their own security on top of the global API key, e.g. { 'GET /me': [{ ApiKeyAuth: [], BearerAuth: [] }] }
+// (a new scheme also goes in the expectation of 'should define the security schemes used by the middlewares')
+const SECURITY_BY_OPERATION: Record<string, unknown[]> = {};
+
+// Operations that answer 404 although their path has no {id}, e.g. a record named in the body
+const NOT_FOUND_WITHOUT_ID: string[] = [];
+
+// The only operations that answer 403, each with the shared response that says why: a wrong API key is a 401
+const FORBIDDEN_BY_OPERATION: Record<string, string> = {};
+
+// Models the API never returns as they are stored (a password hash, internal counters), so they have no
+// response schema of their own
+const INTERNAL_MODELS: string[] = [];
+
+const exposedModels = Prisma.dmmf.datamodel.models.filter((model) => !INTERNAL_MODELS.includes(model.name));
+
 describe('OpenAPI document', () => {
   describe('routes', () => {
     it('should document every Express route, and only those routes', () => {
@@ -30,21 +54,21 @@ describe('OpenAPI document', () => {
       forEachOperation(document, (name, operation, _path, method) => {
         const successStatuses = Object.keys(operation.responses).filter((status) => status.startsWith('2'));
 
-        expect(successStatuses, name).toEqual([SUCCESS_STATUS_BY_METHOD[method]]);
+        expect(successStatuses, name).toEqual([SUCCESS_STATUS_BY_OPERATION[name] ?? SUCCESS_STATUS_BY_METHOD[method]]);
       });
     });
   });
 
   describe('security', () => {
-    it('should require the API key globally and add no per-operation security', () => {
+    it('should require the API key globally, and add per-operation security only where it is listed', () => {
       expect(document.security).toEqual([{ ApiKeyAuth: [] }]);
 
       forEachOperation(document, (name, operation) => {
-        expect(operation.security, name).toBeUndefined();
+        expect(operation.security, name).toEqual(SECURITY_BY_OPERATION[name]);
       });
     });
 
-    it('should define the security scheme used by the global middleware', () => {
+    it('should define the security schemes used by the middlewares', () => {
       expect(document.components.securitySchemes).toEqual({
         ApiKeyAuth: { type: 'apiKey', in: 'header', name: 'x-api-key' },
       });
@@ -52,11 +76,12 @@ describe('OpenAPI document', () => {
   });
 
   describe('error responses', () => {
-    it('should document the global 401, 413 and 500 responses on every operation, and no global 403', () => {
+    it('should document the global 401, 413 and 500 responses on every operation, and 403 only where it is listed', () => {
       forEachOperation(document, (name, operation) => {
         expect(operation.responses['401'], name).toEqual({ $ref: '#/components/responses/Unauthorized' });
         // A wrong API key is a 401: a 403 belongs only to an operation that refuses an authenticated caller
-        expect(operation.responses['403'], name).toBeUndefined();
+        const forbidden = FORBIDDEN_BY_OPERATION[name];
+        expect(operation.responses['403'], name).toEqual(forbidden ? { $ref: `#/components/responses/${forbidden}` } : undefined);
         expect(operation.responses['413'], name).toEqual({ $ref: '#/components/responses/PayloadTooLarge' });
         expect(operation.responses['500'], name).toEqual({ $ref: '#/components/responses/InternalError' });
       });
@@ -66,7 +91,7 @@ describe('OpenAPI document', () => {
       forEachOperation(document, (name, operation, path) => {
         expect(operation.responses['400'], name).toBeDefined();
 
-        if (path.includes('{id}')) {
+        if (path.includes('{id}') || NOT_FOUND_WITHOUT_ID.includes(name)) {
           expect(operation.responses['404'], name).toEqual({ $ref: '#/components/responses/NotFound' });
         } else {
           expect(operation.responses['404'], name).toBeUndefined();
@@ -191,7 +216,7 @@ describe('OpenAPI document', () => {
   });
 
   // A project without models has no response schema to compare (an empty suite would fail the run)
-  describe.skipIf(Prisma.dmmf.datamodel.models.length === 0)('response schemas', () => {
+  describe.skipIf(exposedModels.length === 0)('response schemas', () => {
     const SCALAR_TYPES: Record<string, (property: any) => boolean> = {
       String   : (property) => property.type === 'string' && property.format === undefined,
       Boolean  : (property) => property.type === 'boolean',
@@ -202,7 +227,7 @@ describe('OpenAPI document', () => {
     };
 
     // The nullability of a column is not compared: an optional column is documented with `.nullable()`
-    it.each(Prisma.dmmf.datamodel.models.map((model) => [model.name, model]))(
+    it.each(exposedModels.map((model) => [model.name, model]))(
       'should document %s with the fields and JSON types of the Prisma model',
       (name, model) => {
         const schema = document.components.schemas[name];

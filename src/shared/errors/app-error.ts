@@ -44,3 +44,22 @@ export class PayloadTooLargeError extends AppError {
     super(413, message, 'PAYLOAD_TOO_LARGE');
   }
 }
+
+// A limit of the application itself (attempts, quota). errorHandler sends retryAfterSeconds in the Retry-After
+// header. The 429 of the API Gateway throttle never reaches this code (docs/ARCHITECTURE.md).
+export class TooManyRequestsError extends AppError {
+  constructor(
+    public readonly retryAfterSeconds: number,
+    message = 'Too many requests',
+    code = 'RATE_LIMITED'
+  ) {
+    super(429, message, code);
+  }
+}
+
+// A dependency (another service, a provider) did not answer in time
+export class GatewayTimeoutError extends AppError {
+  constructor(message = 'Gateway timeout', code = 'GATEWAY_TIMEOUT') {
+    super(504, message, code);
+  }
+}
