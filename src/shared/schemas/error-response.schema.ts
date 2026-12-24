@@ -11,6 +11,8 @@ export const appErrorResponseSchema = z.object({
     'NOT_FOUND',
     'CONFLICT',
     'PAYLOAD_TOO_LARGE',
+    'RATE_LIMITED',
+    'GATEWAY_TIMEOUT',
   ]),
 });
 

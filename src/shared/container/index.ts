@@ -2,8 +2,14 @@
 //   container.registerSingleton<I<Module>Repository>(<MODULE>_REPOSITORY, <Module>Repository);
 // Controllers and use cases are not registered: tsyringe resolves them by class.
 
-// @template:example:start
 import { container } from 'tsyringe';
+import { ITransactionRunner, TRANSACTION_RUNNER } from '@shared/database/transaction';
+import { PrismaTransactionRunner } from '@shared/database/prisma-transaction-runner';
+
+// Shared: lets a use case run the work of several repositories in one transaction (docs/DEVELOPMENT.md §6)
+container.registerSingleton<ITransactionRunner>(TRANSACTION_RUNNER, PrismaTransactionRunner);
+
+// @template:example:start
 import { ExampleRepository } from '@modules/example/repositories/example.repository';
 import { IExampleRepository } from '@modules/example/repositories/iexample.repository';
 import { EXAMPLE_REPOSITORY } from '@modules/example/repositories/example.tokens';

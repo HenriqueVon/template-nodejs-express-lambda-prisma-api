@@ -195,7 +195,7 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 **MUST**
 - One class per operation in `usecases/<operation>-<m>.usecase.ts`, exported from `usecases/index.ts`.
 - `@injectable()`, a single public method `execute(...)`.
-- Exactly one constructor dependency: the module repository, `@inject(<MODULE>_REPOSITORY) private readonly <module>Repository: I<Module>Repository`.
+- Constructor dependencies: the repository of its own module, `@inject(<MODULE>_REPOSITORY) private readonly <module>Repository: I<Module>Repository` (a module with more than one table may have one repository per table it owns). Add `@inject(TRANSACTION_RUNNER) private readonly transactions: ITransactionRunner` only when the operation must commit several writes together ([DEVELOPMENT.md §6](DEVELOPMENT.md#writing-to-several-tables-in-one-transaction)).
 - `getById`: throw `NotFoundError` when the repository returns `null`, and declare the return type without `| null`.
 - For each database unique constraint: pre-check in `create` and `update` and throw `ConflictError`; in `update`, ignore the record being updated (`existing.id !== id`).
 - Throw `AppError` subclasses for expected failures ([Section 12](#12-error-handling)).
@@ -219,7 +219,7 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 
 **MUST**
 - Interface in `repositories/i<m>.repository.ts`; implementation `@injectable() export class <Module>Repository implements I<Module>Repository` in `repositories/<m>.repository.ts`; token in `repositories/<m>.tokens.ts`.
-- Only repository implementations import `prisma` from `@services/database/prisma/prisma.client`.
+- Only repository implementations import `prisma` from `@services/database/prisma/prisma.client`, or reach the database through `asClient(tx)` from `@shared/database/transaction`.
 - Wrap every write (`create`, `update`, `delete`) in `prismaCall`. It translates `P2002` and `P2003` → `ConflictError` and `P2025` → `NotFoundError`.
 - Register the token in `src/shared/container/index.ts` ([Section 11](#11-dependency-injection)).
 - Give `findMany` a total order: without `orderBy`, order by `createdAt` (by `id` in a model without timestamps), and after any other field add `id` as a tie-breaker. Without a total order PostgreSQL returns the rows in any order, so `offset` pages can repeat or skip records.
@@ -230,6 +230,8 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
 - Destructure the filterable fields explicitly from `filters: Partial<Entity>`.
 - Return Prisma model types; `null` from finders; `void` from `delete`.
 - Leave reads unwrapped (`prismaCall` only matters for writes).
+- A method that can take part in a transaction receives an optional last parameter `tx?: Transaction` and queries `asClient(tx)` instead of `prisma`.
+- Put a check that must hold under concurrency (a limit, a stock, a balance) in the write itself, as a conditional `UPDATE`, never in a read followed by a write ([DEVELOPMENT.md §6](DEVELOPMENT.md#updating-a-counter-under-concurrency)).
 
 **AVOID**
 - An `exists(id)` method. It adds code no use case needs, and it must not be used to produce 404s (`prismaCall` does).
@@ -258,7 +260,8 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
   - `BadRequestError` (400) for business-rule violations;
   - `NotFoundError` (404) when a requested record does not exist;
   - `ConflictError` (409) for unique-value conflicts and, via `prismaCall`, foreign-key violations;
-  - `Unauthorized` (401) and `Forbidden` (403) are thrown by the authentication layer, not by use cases.
+  - `Unauthorized` (401) is thrown by the authentication layer, for missing or wrong credentials, not by use cases;
+  - `Forbidden` (403) is for an authenticated caller that is not allowed to do something. No route uses it yet; the operation that does documents its own 403.
 - Let errors propagate. Only `validateRequest` (Zod errors) and `errorHandler` (everything else) write error bodies.
 - Leave request-shape validation to Zod; use cases validate business rules only.
 - Leave referenced-id existence to the database. `prismaCall` translates the foreign-key violation (`P2003`) to `409 { message: 'Operation conflicts with related records', code: 'CONFLICT' }` for every operation; use cases do not load another module's records to check references.
@@ -283,7 +286,7 @@ Details and flow: [ARCHITECTURE.md §11](ARCHITECTURE.md#11-openapi-and-testing)
 - Register input schemas and use the returned value: `const createExampleInput = openApiRegistry.register('CreateExampleInput', createExampleSchema);`. The update input adds `.openapi({ minProperties: 1 })`.
 - Write response schemas explicitly in `<m>.schema.ts`, following the Prisma model as serialized to JSON: `decimalString` for `Decimal`, `dateTimeString` for `DateTime`, `.nullable()` for optional columns, named with `.openapi('<Module>')`. The list response is `paginatedResponseSchema(<module>Schema).openapi('List<Module>Response')`.
 - Document errors only with `responseRef(...)` and `...globalErrorResponses` from `src/docs/openapi/responses.ts`.
-- Document only the status codes the runtime produces: the success code per method, `400` on every operation, `404` on operations with `{id}`, `409` on create/update of models with a unique constraint or foreign keys and on delete of models referenced by others, plus the global `401`/`403`/`413`/`500`. `openapi-document.spec.ts` enforces them.
+- Document only the status codes the runtime produces: the success code per method, `400` on every operation, `404` on operations with `{id}`, `409` on create/update of models with a unique constraint or foreign keys and on delete of models referenced by others, plus the global `401`/`413`/`500`. `openapi-document.spec.ts` enforces them.
 - Keep security global in `document.ts`; do not add per-operation alternatives.
 - Write entity examples in the JSON form the API returns: decimals as strings, dates as ISO date-time.
 - Add new modules to the `modules` table in `src/docs/openapi/__tests__/openapi-contract.spec.ts`.

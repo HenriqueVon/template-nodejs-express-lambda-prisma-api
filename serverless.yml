@@ -67,6 +67,10 @@ custom:
     bundle: true
     exclude:
       - "@aws-sdk/*"
+    # A package with a native binary (.node) cannot be bundled: esbuild has no loader for it, and `serverless
+    # package` fails while lint, types and tests pass. List it here so it stays out of the bundle and travels
+    # in the zip's node_modules, where it loads the binary of the platform that ran `npm ci`: build on Linux x64
+    # (the GitHub runners) for this x86_64 function. The "Package the Lambda" step of the workflow catches it.
     external:
       - aws-sdk
     minify: false

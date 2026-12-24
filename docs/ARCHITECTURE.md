@@ -71,8 +71,9 @@ src/modules/<m>/
 
 | Folder | Content |
 |---|---|
-| `shared/container` | Repository registrations for tsyringe |
+| `shared/container` | Repository registrations for tsyringe, and the transaction runner |
 | `shared/database/prisma` | `prismaCall`, the translation of Prisma errors |
+| `shared/database` | `ITransactionRunner` and its Prisma implementation, and `asClient(tx)` for the repositories |
 | `shared/dtos`, `shared/schemas` | List params, paginated response, `idParamsSchema`, error response schemas |
 | `shared/errors` | `AppError` and its subclasses |
 | `shared/http` | `controllerAdapter` and the middlewares |
@@ -89,7 +90,7 @@ The order in `src/app.ts` is part of the contract:
 3. `express.json()` parses the body. A malformed or oversized body raises an error that `errorHandler` turns into 400 or 413. Steps 1 and 2 come first so that these responses also have the id and a log line.
 4. `requestContainerMiddleware` creates the child DI container and starts the request context, which carries the request id through every `await` (it starts after the body parser because the parser continues from a stream event that would drop the context).
 5. `GET /health` answers without authentication.
-6. `apiKeyMiddleware` requires `x-api-key` for everything after it: 401 when missing, 403 when different from `API_KEY`.
+6. `apiKeyMiddleware` requires `x-api-key` for everything after it: 401 when missing or different from `API_KEY` (code `UNAUTHORIZED` in both cases).
 7. `routes` dispatches to the module router under `/v1/api`.
 8. In the router, `validateRequest` parses params, query and body with Zod and replaces them with the parsed values (400 with the issues on failure).
 9. `controllerAdapter` resolves the controller from the request container and calls the method; any error goes to `next`.
@@ -139,6 +140,8 @@ routes ──► controller ──► use case ──► repository interface �
 | `NotFoundError` | 404 | `NOT_FOUND` |
 | `ConflictError` | 409 | `CONFLICT` |
 | `PayloadTooLargeError` | 413 | `PAYLOAD_TOO_LARGE` |
+| `TooManyRequestsError` | 429, with `Retry-After` | `RATE_LIMITED` (customizable) |
+| `GatewayTimeoutError` | 504 | `GATEWAY_TIMEOUT` (customizable) |
 | any other error | 500 | none (`{ message: 'Internal server error' }`) |
 
 Request validation failures are answered by `validateRequest` itself with 400 `{ message: 'Invalid params|query|body', errors, issues }`. Expected failures are thrown from use cases (and from `prismaCall`); nothing else writes error bodies. `AppError` constructors for 400, 401 and 403 accept a custom `code`.
@@ -184,7 +187,7 @@ What this boundary does **not** give (no identity, one key for all callers, no r
 | Use case spec | `modules/<m>/__tests__/usecases/` | Business rules, with a hand-written repository mock; no container, no database |
 | Route spec | `modules/<m>/__tests__/<m>.routes.spec.ts` | Validation and wiring, with `controllerAdapter` mocked |
 | App spec | `src/__tests__/app.spec.ts` | Order of the global middlewares, the request id and what the logs contain |
-| Shared code specs | `shared/**/__tests__/`, `config/__tests__/` | Middlewares, logger and request context, `safeCompare`, `prismaCall`, environment validation |
+| Shared code specs | `shared/**/__tests__/`, `config/__tests__/` | Middlewares, logger and request context, `safeCompare`, `prismaCall`, environment validation, and the commit and rollback of the transaction runner (integration) |
 | **Integration specs** | `modules/<m>/__tests__/*.integration.spec.ts` | The repository and the whole API against a real PostgreSQL: constraints, column limits, ordering, pagination, concurrent writes and the Prisma errors `prismaCall` translates |
 | OpenAPI document spec | `docs/openapi/__tests__/openapi-document.spec.ts` | Documented routes = Express routes; status codes; global errors; unique/foreign-key 409s; tags and components; response schemas = Prisma model |
 | OpenAPI contract spec | `docs/openapi/__tests__/openapi-contract.spec.ts` | Each documented example goes through the real route, validation, controller and use case with a mocked repository, and must match the documented status, example and schema |

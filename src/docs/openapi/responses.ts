@@ -8,7 +8,6 @@ import {
 type ResponseName =
   | 'ValidationError'
   | 'Unauthorized'
-  | 'Forbidden'
   | 'NotFound'
   | 'Conflict'
   | 'PayloadTooLarge'
@@ -54,13 +53,7 @@ registerJsonResponse(
 
 registerJsonResponse(
   'Unauthorized',
-  'Missing x-api-key header',
-  schemaRef('AppErrorResponse')
-);
-
-registerJsonResponse(
-  'Forbidden',
-  'Invalid x-api-key',
+  'Missing or invalid x-api-key header (code UNAUTHORIZED)',
   schemaRef('AppErrorResponse')
 );
 
@@ -93,7 +86,6 @@ export const responseRef = (name: ResponseName) => ({ $ref: `#/components/respon
 // Responses that every endpoint can return, produced by the global middlewares
 export const globalErrorResponses = {
   401 : responseRef('Unauthorized'),
-  403 : responseRef('Forbidden'),
   413 : responseRef('PayloadTooLarge'),
   500 : responseRef('InternalError'),
 };

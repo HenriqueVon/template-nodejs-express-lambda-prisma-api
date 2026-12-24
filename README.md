@@ -53,7 +53,7 @@ Next steps:
   5. npm run dev                  (http://localhost:3000/health, docs at /docs)
   6. npm run lint && npm run check:ts && npm run test:run
 
-Before the first deploy: set the AWS_ROLE_ARN and AWS_REGION variables, and the DATABASE_URL,
+Before the first deploy: set the AWS_REGION variable, and the AWS_ROLE_ARN, DATABASE_URL,
 DIRECT_DATABASE_URL and API_KEY secrets, in the dev and prd GitHub environments.
 ```
 
@@ -121,7 +121,7 @@ flowchart LR
   ctrl --> uc["Use case: business rules"]
   uc --> repo["Repository"]
   repo --> db[("PostgreSQL")]
-  key -. "401 / 403" .-> err["errorHandler"]
+  key -. "401" .-> err["errorHandler"]
   val -. "400" .-> err
   uc -. "AppError: 404 / 409" .-> err
 ```
