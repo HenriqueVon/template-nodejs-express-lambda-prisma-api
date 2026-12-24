@@ -261,7 +261,7 @@ Set up once per project, in GitHub → Settings → Environments (`dev` and `prd
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `AWS_ROLE_ARN` | ARN of the IAM role the workflow assumes through GitHub OIDC (`id-token: write`) |
+| Secret | `AWS_ROLE_ARN` | ARN of the IAM role the workflow assumes through GitHub OIDC (`id-token: write`). A secret, not a variable: the action prints a variable in the log, and the ARN carries the AWS account id. |
 | Variable | `AWS_REGION` | `sa-east-1`, matching `provider.region` |
 | Secret | `DATABASE_URL` | Connection string the Lambda uses (a pooled endpoint is fine) |
 | Secret | `DIRECT_DATABASE_URL` | Direct connection string for `prisma migrate deploy`: a pooler such as PgBouncer can break the schema engine. Without a pooler, use the same value as `DATABASE_URL`. |
@@ -276,7 +276,12 @@ A push to `develop` or `main` deploys. Merge only what you want released.
 A migration or a deploy that reaches `prd` by an accidental merge is hard to undo, so add these protections in GitHub (they are repository settings, not code):
 
 - **Required reviewers on the `prd` environment** (Settings → Environments → `prd`). Both `migrate-prod` and `deploy-prod` use the environment, so each waits for an approval: someone sees the migration and approves it, and approves the deploy. Add a wait timer if you want a pause between them.
-- **A branch protection rule on `main`** that requires pull requests and the checks `validate` and `integration` to pass.
+- **A branch protection rule on `main`** that requires pull requests and the checks `validate` and `integration` to pass. In a public repository (or a paid plan) a ruleset does it for `main` and `develop` at once (Settings → Rules → Rulesets): block deletion and force push, require a pull request, and keep the administrator role as the only bypass.
+- **Each environment accepts only its branch** (Settings → Environments → `prd` → Deployment branches → Selected branches → `main`, and `develop` for `dev`). Without it, any ref whose workflow names the environment, such as a branch that edits the workflow, can read its secrets.
+- **Approval for workflows from forks** when the repository is public (Settings → Actions → General → "Require approval for all external contributors"). The workflow already uses `pull_request`, so a fork never receives the secrets or the OIDC token, but it would still run code on the runners.
+- **The trust policy of the deploy role** accepts only this repository and environment in the `sub` claim (`repo:<owner>/<repository>:environment:prd`), never a wildcard on the owner.
+- **Logs of a public repository are public.** Secrets are masked, but not values derived from them: the workflow masks the database host before `prisma migrate deploy` prints it, and reads `AWS_ROLE_ARN` as a secret. Delete the logs of old runs before you make a private repository public (Actions → run → Delete all logs).
+- **Branch `develop` as staging.** Everything reaches `dev` first; `main` receives only what was already running there.
 - **Branch `develop` as staging.** Everything reaches `dev` first; `main` receives only what was already running there.
 - Read the migration of the pull request before approving it: a `DROP`, a `RENAME` or a new `NOT NULL` in the same release that changes the code breaks the rolling version ([§6](#6-changing-the-database)).
 

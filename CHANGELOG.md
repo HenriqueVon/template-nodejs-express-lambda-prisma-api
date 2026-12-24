@@ -13,6 +13,7 @@ All notable changes to the template are recorded here, following [Keep a Changel
 - `npm run audit:prod` (`npm audit --omit=dev`), a rule in `CLAUDE.md` and in the definition of done to run it at the end of every task and report the differences from the known findings, and a pitfall that lists them: three in the Prisma CLI chain, which only a downgrade of `prisma` fixes. It does not gate the CI.
 - The OpenAPI document describes the `x-request-id` header on every shared error response and says in its description that every response carries it, and that the `429` of the API Gateway throttle comes from the gateway, before the API runs. A spec keeps both in place.
 - Documentation: six architecture decision records (`docs/adr/`), `docs/SERVERLESS.md` (cold starts, database connections, concurrency, limits, when not to use Lambda) and `docs/SECURITY.md` (limits of the API key, rotation, what to add before real data). The development guide gained the expand → migrate → contract strategy, how to roll back and how to protect `prd`.
+- A "Package the Lambda" step in the `validate` job: it builds the deploy zip on every pull request, without credentials, so a bundling failure (a package with a native binary) stops the pull request instead of the deploy.
 
 ### Changed
 
@@ -20,6 +21,9 @@ All notable changes to the template are recorded here, following [Keep a Changel
 - `safeCompare` compares SHA-256 hashes, so it no longer returns early when the lengths differ and does not reveal the length of the key.
 - `errorHandler` and `prismaCall` log through `logger` with the request id instead of plain `console` lines.
 - The middlewares are ordered request id, access log, body parser, request context, so a request rejected by the body parser also has an id and a log line.
+- A wrong API key answers `401 UNAUTHORIZED`, like a missing one, instead of `403 FORBIDDEN`: the caller did not authenticate. `403` is left for an authenticated caller that is not allowed to do something, and the OpenAPI document no longer lists a global 403.
+- The workflow reads `AWS_ROLE_ARN` as a secret instead of a variable, and masks the database host before `prisma migrate deploy` prints it: a variable and a host are printed in the logs, which are public in a public repository. The deployment guide adds the protections of a public repository: each environment accepts only its branch, approval for workflows from forks, a ruleset for `main` and `develop`, and the trust policy of the deploy role.
+- `docker-compose.yml` has no fixed `container_name`, so two clones of the template no longer collide.
 - `tsconfig.json` no longer uses `moduleResolution: "Node"` and `baseUrl`, both deprecated in TypeScript 6 and removed in 7: it sets `module: "preserve"` (which implies the `bundler` resolution that esbuild and tsx already use) and writes the path aliases relative to the file (`"@shared/*": ["./src/shared/*"]`). The type check, the lint, both test suites, `tsx`, the local server and the esbuild bundle give the same result on TypeScript 5.9.3 and 6.0.3, so a project can upgrade TypeScript without touching the configuration.
 - ESLint and `@eslint/js` moved to version 10 (they must move together: `@eslint/js` 10 requires `eslint` 10 as a peer). Its new `preserve-caught-error` rule asks for the original error as the `cause` of one that is rethrown, which the integration setup now does.
 - `cross-spawn` moves from 7.0.6 to 7.1.2 in the lockfile, which fixes the advisory GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files; it is a transitive dependency, and the Lambda runs on Linux). Only the lockfile changed, made on Linux with `npm audit fix --omit=dev --package-lock-only`.
@@ -27,6 +31,7 @@ All notable changes to the template are recorded here, following [Keep a Changel
 
 ### Fixed
 
+- `.env.example` said to change the port in two database URLs when `DB_PORT` changes; there are three (`DATABASE_URL`, `SHADOW_DATABASE_URL` and `TEST_DATABASE_URL`).
 - The log of a unique violation in `prismaCall` lacked the constraint: with the pg adapter of Prisma 7 the error carries the index name (`meta.driverAdapterError.cause.constraint.index`), not the columns. Both shapes are read now.
 
 ## [1.0.0] - 2026-11-20

@@ -89,7 +89,7 @@ The order in `src/app.ts` is part of the contract:
 3. `express.json()` parses the body. A malformed or oversized body raises an error that `errorHandler` turns into 400 or 413. Steps 1 and 2 come first so that these responses also have the id and a log line.
 4. `requestContainerMiddleware` creates the child DI container and starts the request context, which carries the request id through every `await` (it starts after the body parser because the parser continues from a stream event that would drop the context).
 5. `GET /health` answers without authentication.
-6. `apiKeyMiddleware` requires `x-api-key` for everything after it: 401 when missing, 403 when different from `API_KEY`.
+6. `apiKeyMiddleware` requires `x-api-key` for everything after it: 401 when missing or different from `API_KEY` (code `UNAUTHORIZED` in both cases).
 7. `routes` dispatches to the module router under `/v1/api`.
 8. In the router, `validateRequest` parses params, query and body with Zod and replaces them with the parsed values (400 with the issues on failure).
 9. `controllerAdapter` resolves the controller from the request container and calls the method; any error goes to `next`.

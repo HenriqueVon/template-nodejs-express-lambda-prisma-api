@@ -52,10 +52,11 @@ describe('OpenAPI document', () => {
   });
 
   describe('error responses', () => {
-    it('should document the global 401, 403, 413 and 500 responses on every operation', () => {
+    it('should document the global 401, 413 and 500 responses on every operation, and no global 403', () => {
       forEachOperation(document, (name, operation) => {
         expect(operation.responses['401'], name).toEqual({ $ref: '#/components/responses/Unauthorized' });
-        expect(operation.responses['403'], name).toEqual({ $ref: '#/components/responses/Forbidden' });
+        // A wrong API key is a 401: a 403 belongs only to an operation that refuses an authenticated caller
+        expect(operation.responses['403'], name).toBeUndefined();
         expect(operation.responses['413'], name).toEqual({ $ref: '#/components/responses/PayloadTooLarge' });
         expect(operation.responses['500'], name).toEqual({ $ref: '#/components/responses/InternalError' });
       });

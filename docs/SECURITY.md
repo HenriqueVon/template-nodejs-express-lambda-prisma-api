@@ -6,7 +6,7 @@ What the template protects, what it deliberately does not, and what a project mu
 
 | Control | Where | What it gives |
 |---|---|---|
-| API key on every route but `/health` | `api-key.middleware.ts`, mounted before the routes | Only a caller that knows the key reaches the API. `401` without the header, `403` with a wrong key. |
+| API key on every route but `/health` | `api-key.middleware.ts`, mounted before the routes | Only a caller that knows the key reaches the API. `401` without the header and with a wrong key: a `403` is left for an authenticated caller that is not allowed to do something. |
 | Comparison that does not leak the key | `safe-compare.ts` | The key is compared by SHA-256 hash with `crypto.timingSafeEqual`, so neither its content nor its length can be learned from the response time. |
 | Key strength | `config/env.ts` | The application does not start with an `API_KEY` shorter than 16 characters. `npm run init` generates 64 hexadecimal characters. |
 | Input validation | `validateRequest` + strict Zod schemas | Unknown fields and invalid values are refused with `400` before any code runs. |
@@ -31,11 +31,11 @@ A single static key is enough for **service-to-service** calls from a few truste
 
 ## Rotating the API key
 
-The application accepts exactly one key, so a rotation has a short window in which callers that have not changed yet get `403`. To rotate:
+The application accepts exactly one key, so a rotation has a short window in which callers that have not changed yet get `401`. To rotate:
 
 1. Generate a new key (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
 2. Update the `API_KEY` secret in the GitHub environment (`dev` or `prd`) and run the deploy workflow, which redeploys the function with the new value.
-3. Update every caller at the same moment, and watch the `http_request` lines with `status` 403 until they stop.
+3. Update every caller at the same moment, and watch the `http_request` lines with `status` 401 until they stop.
 
 If the window is not acceptable, extend `api-key.middleware.ts` and `config/env.ts` to accept a second key during the rotation, remove the old one in the next release, and add a test for each case. That is a change to a security control: treat it as a decision.
 

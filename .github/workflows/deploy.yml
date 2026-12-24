@@ -49,6 +49,17 @@ jobs:
       - name: Run tests
         run: npm run test:run
 
+      # Builds the same zip the deploy would upload, so a bundling failure (a package with a native .node binary
+      # that esbuild cannot embed, a bad serverless.yml) stops the pull request instead of the deploy, while lint,
+      # types and tests pass. Nothing is deployed and no AWS credentials are used: the values below are
+      # placeholders that only let serverless.yml resolve its ${env:...} references.
+      - name: Package the Lambda
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          API_KEY: placeholder-api-key-0000
+        run: npx serverless package --stage dev
+
   # The repositories and the whole API against a real PostgreSQL: constraints, ordering, pagination and the
   # migrations themselves. Its global setup applies every committed migration to the empty database and checks
   # that the result is exactly schema.prisma, so a schema change without its migration also fails here, before
@@ -116,6 +127,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # `prisma migrate deploy` prints the host of the database ("Datasource ... at <host>:5432"). GitHub masks
+      # the secret as a whole, not the host inside it, and the logs of a public repository are public.
+      - name: Mask the database host in the logs
+        env:
+          DIRECT_DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+        run: |
+          host=$(node -e "process.stdout.write(new URL(process.env.DIRECT_DATABASE_URL).hostname)")
+          if [ -n "$host" ]; then echo "::add-mask::$host"; fi
+
       - name: Apply database migrations
         run: npm run prisma:migrate:prod
         env:
@@ -148,7 +168,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Deploy to dev
@@ -179,6 +199,15 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # `prisma migrate deploy` prints the host of the database ("Datasource ... at <host>:5432"). GitHub masks
+      # the secret as a whole, not the host inside it, and the logs of a public repository are public.
+      - name: Mask the database host in the logs
+        env:
+          DIRECT_DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+        run: |
+          host=$(node -e "process.stdout.write(new URL(process.env.DIRECT_DATABASE_URL).hostname)")
+          if [ -n "$host" ]; then echo "::add-mask::$host"; fi
 
       - name: Apply database migrations
         run: npm run prisma:migrate:prod
@@ -211,7 +240,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Deploy to prod

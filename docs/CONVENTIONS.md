@@ -258,7 +258,8 @@ DTOs are coupled to the HTTP schemas by design ([ARCHITECTURE.md §5](ARCHITECTU
   - `BadRequestError` (400) for business-rule violations;
   - `NotFoundError` (404) when a requested record does not exist;
   - `ConflictError` (409) for unique-value conflicts and, via `prismaCall`, foreign-key violations;
-  - `Unauthorized` (401) and `Forbidden` (403) are thrown by the authentication layer, not by use cases.
+  - `Unauthorized` (401) is thrown by the authentication layer, for missing or wrong credentials, not by use cases;
+  - `Forbidden` (403) is for an authenticated caller that is not allowed to do something. No route uses it yet; the operation that does documents its own 403.
 - Let errors propagate. Only `validateRequest` (Zod errors) and `errorHandler` (everything else) write error bodies.
 - Leave request-shape validation to Zod; use cases validate business rules only.
 - Leave referenced-id existence to the database. `prismaCall` translates the foreign-key violation (`P2003`) to `409 { message: 'Operation conflicts with related records', code: 'CONFLICT' }` for every operation; use cases do not load another module's records to check references.
@@ -283,7 +284,7 @@ Details and flow: [ARCHITECTURE.md §11](ARCHITECTURE.md#11-openapi-and-testing)
 - Register input schemas and use the returned value: `const createExampleInput = openApiRegistry.register('CreateExampleInput', createExampleSchema);`. The update input adds `.openapi({ minProperties: 1 })`.
 - Write response schemas explicitly in `<m>.schema.ts`, following the Prisma model as serialized to JSON: `decimalString` for `Decimal`, `dateTimeString` for `DateTime`, `.nullable()` for optional columns, named with `.openapi('<Module>')`. The list response is `paginatedResponseSchema(<module>Schema).openapi('List<Module>Response')`.
 - Document errors only with `responseRef(...)` and `...globalErrorResponses` from `src/docs/openapi/responses.ts`.
-- Document only the status codes the runtime produces: the success code per method, `400` on every operation, `404` on operations with `{id}`, `409` on create/update of models with a unique constraint or foreign keys and on delete of models referenced by others, plus the global `401`/`403`/`413`/`500`. `openapi-document.spec.ts` enforces them.
+- Document only the status codes the runtime produces: the success code per method, `400` on every operation, `404` on operations with `{id}`, `409` on create/update of models with a unique constraint or foreign keys and on delete of models referenced by others, plus the global `401`/`413`/`500`. `openapi-document.spec.ts` enforces them.
 - Keep security global in `document.ts`; do not add per-operation alternatives.
 - Write entity examples in the JSON form the API returns: decimals as strings, dates as ISO date-time.
 - Add new modules to the `modules` table in `src/docs/openapi/__tests__/openapi-contract.spec.ts`.
